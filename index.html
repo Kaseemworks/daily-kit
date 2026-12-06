@@ -1,0 +1,313 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Money">
+<title>Money</title>
+<style>
+:root{--bg:#F4F6F4;--card:#fff;--ink:#1B2B22;--mut:#5B6B62;--line:#E8EEE9;--g:#14633F;--out:#B3261E;--in:#1B7A45;--soft:#E3EAE5}
+@media(prefers-color-scheme:dark){:root{--bg:#0F1713;--card:#1A2620;--ink:#E8F0EA;--mut:#9DB0A4;--line:#2A3A31;--out:#FF8A80;--in:#6FD39B;--soft:#2A3A31;--g:#2E9460}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px -apple-system,Inter,sans-serif;padding-bottom:calc(90px + env(safe-area-inset-bottom))}
+button,input,select{font:inherit;color:inherit}
+.h{background:linear-gradient(135deg,#14633F,#23804F);color:#fff;padding:calc(18px + env(safe-area-inset-top)) 20px 20px}
+.big{font-size:34px;font-weight:700}
+.c{background:var(--card);border-radius:14px;padding:14px 16px;margin:10px 16px}
+.r{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.row{padding:9px 0;border-bottom:1px solid var(--line)}
+.m{color:var(--mut);font-size:12px}
+.out{color:var(--out)}.in{color:var(--in)}
+.chip{border:1px solid var(--line);background:var(--card);border-radius:22px;padding:0 14px;min-height:44px;margin:0 6px 6px 0}
+.sel{background:var(--g);color:#fff;border-color:var(--g)}
+.seg{display:flex;background:var(--soft);border-radius:12px;padding:3px;margin:12px 16px}
+.seg button{flex:1;border:0;background:none;min-height:44px;border-radius:10px}
+.seg .on{background:var(--card);font-weight:700}
+input,select{width:100%;min-height:46px;border:1px solid var(--line);border-radius:12px;padding:0 12px;background:var(--card);margin:4px 0 10px}
+.go{width:100%;min-height:52px;border:0;border-radius:14px;background:var(--g);color:#fff;font-weight:700;font-size:16px}
+.line{width:100%;background:none;border:0;border-bottom:1px solid var(--line);min-height:44px;padding:9px 0;text-align:left}
+nav{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);display:flex;justify-content:space-around;align-items:center;padding-bottom:env(safe-area-inset-bottom);height:calc(72px + env(safe-area-inset-bottom))}
+nav button{background:none;border:0;min-width:64px;min-height:48px;color:var(--mut);font-size:12px}
+nav .on{color:var(--g);font-weight:700}
+nav .fab{width:56px;height:56px;border-radius:28px;background:var(--g);color:#fff;font-size:28px;margin-top:-22px}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center;padding:8px 0}
+.d{min-height:46px;border:0;background:none;border-radius:8px;font-size:12px;padding:2px 0}
+.d b{display:block;font-size:10px;color:var(--out);font-weight:400}
+.has{background:var(--soft)}
+.ov{position:fixed;inset:0;background:rgba(20,30,25,.55);display:flex;align-items:center;justify-content:center;padding:24px;z-index:5}
+.pop{background:var(--card);border-radius:16px;padding:8px 16px 14px;width:100%;max-width:340px}
+.sc{max-height:200px;overflow-y:auto}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+// ---------- Data ----------
+var KEY = "money-tracker-v1";
+var MON = ["January","February","March","April","May","June","July","August","September","October","November","December"];
+var KINDS = {lent:"I lent", borrowed:"I borrowed", paidme:"They paid me", ipaid:"I paid them"};
+var S, f = {}, view = "home", addType = "expense";
+var cy = new Date().getFullYear(), by = cy, om, oi = null, pd = 0, op = null;
+
+function load() {
+  try { S = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
+  if (!S) S = {setup:false, accounts:[{id:"UBA",start:0},{id:"First Bank",start:0},{id:"Cash",start:0}], items:["Food","Drink","Transport","Credit","Charity"], entries:[]};
+}
+function save() {
+  try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { alert("Could not save. Make a backup now."); }
+}
+function resetForm() {
+  f = {amount:"", account:S.accounts[0].id, to:S.accounts[1].id, item:S.items[0], kind:"lent", person:"", desc:"", past:false, date:"", time:""};
+}
+
+// ---------- Small helpers ----------
+function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]; }); }
+function N(n) { return (n < 0 ? "-" : "") + "₦" + Math.abs(n).toLocaleString("en-US"); }
+function tm(ts) { var d = new Date(ts), h = d.getHours(), m = d.getMinutes(); return (h % 12 || 12) + ":" + (m < 10 ? "0" : "") + m + (h < 12 ? " AM" : " PM"); }
+function dl(ts) { var d = new Date(ts); return d.getDate() + " " + MON[d.getMonth()].slice(0, 3); }
+function mk(ts) { var d = new Date(ts); return d.getFullYear() + "-" + (d.getMonth() + 1); }
+function ymd(d) { return d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2); }
+function lbl(t) { return '<div class="m">' + t + '</div>'; }
+function two(list) { return list.map(function (x) { return [x, x]; }); }
+function chips(list, cur, key) {
+  return list.map(function (x) {
+    return '<button class="chip' + (x[0] == cur ? ' sel' : '') + '" data-v="' + esc(x[0]) + '" onclick="setF(\'' + key + '\',this.dataset.v)">' + esc(x[1]) + '</button>';
+  }).join("");
+}
+function seg(list, cur, fn) {
+  return '<div class="seg">' + list.map(function (x) {
+    return '<button class="' + (x[0] == cur ? 'on' : '') + '" onclick="' + fn + '(\'' + x[0] + '\')">' + x[1] + '</button>';
+  }).join("") + '</div>';
+}
+function setF(k, v) { f[k] = v; render(); }
+function setT(t) { addType = t; render(); }
+function go(v) { view = v; if (v == "add") resetForm(); render(); window.scrollTo(0, 0); }
+
+// ---------- Balances and debts ----------
+function bal(a) {
+  var b = a.start;
+  S.entries.forEach(function (e) {
+    var x = e.amount;
+    if (e.type == "income" && e.account == a.id) b += x;
+    if (e.type == "expense" && e.account == a.id) b -= x;
+    if (e.type == "transfer") { if (e.account == a.id) b -= x; if (e.to == a.id) b += x; }
+    if (e.type == "debt" && e.account == a.id) b += (e.kind == "borrowed" || e.kind == "paidme") ? x : -x;
+  });
+  return b;
+}
+// net above 0 means they owe me, below 0 means I owe them
+function people() {
+  var P = {};
+  S.entries.forEach(function (e) {
+    if (e.type != "debt") return;
+    var p = P[e.person] = P[e.person] || {net:0, rows:[]};
+    p.net += (e.kind == "lent" || e.kind == "ipaid") ? e.amount : -e.amount;
+    p.rows.push(e);
+  });
+  return P;
+}
+
+// ---------- Setup ----------
+function setup() {
+  return '<div class="h"><div class="big">Welcome</div><div>Enter what you have in each place right now.</div></div><div class="c">' +
+    S.accounts.map(function (a, i) {
+      return '<label class="m" for="s' + i + '">' + esc(a.id) + ' balance (₦)</label><input id="s' + i + '" inputmode="numeric" placeholder="0">';
+    }).join("") + '<button class="go" onclick="finish()">Start</button></div>';
+}
+function finish() {
+  S.accounts.forEach(function (a, i) { a.start = Math.round(parseFloat(document.getElementById("s" + i).value.replace(/,/g, ""))) || 0; });
+  S.setup = true; save(); resetForm(); render();
+}
+
+// ---------- Home ----------
+function home() {
+  var tot = 0, cards = "";
+  S.accounts.forEach(function (a) {
+    var b = bal(a); tot += b;
+    cards += '<div style="flex:1;background:rgba(255,255,255,.18);border-radius:12px;padding:8px 10px;font-size:12px">' + esc(a.id) + '<br><b style="font-size:14px">' + N(b) + '</b></div>';
+  });
+  var m = mk(Date.now()), inn = 0, out = 0, it = {};
+  S.entries.forEach(function (e) {
+    if (mk(e.ts) != m) return;
+    if (e.type == "income") inn += e.amount;
+    if (e.type == "expense") { out += e.amount; it[e.item] = (it[e.item] || 0) + e.amount; }
+  });
+  var top = Object.keys(it).sort(function (a, b) { return it[b] - it[a]; }).slice(0, 5);
+  var P = people(), ow = 0, io = 0;
+  Object.keys(P).forEach(function (k) { if (P[k].net > 0) ow += P[k].net; else io -= P[k].net; });
+  var h = '<div class="h"><div>Total balance</div><div class="big">' + N(tot) + '</div><div style="display:flex;gap:8px;margin-top:12px">' + cards + '</div></div>';
+  h += '<div style="display:flex;gap:10px;margin:10px 16px"><div class="c" style="flex:1;margin:0"><div class="m">Money in, this month</div><b class="in">' + N(inn) + '</b></div><div class="c" style="flex:1;margin:0"><div class="m">Money out, this month</div><b class="out">' + N(out) + '</b></div></div>';
+  h += '<div class="c"><div class="m">Top 5 items this month</div>';
+  h += top.length ? top.map(function (n) { return '<div class="r row"><span>' + esc(n) + '</span><b>' + N(it[n]) + '</b></div>'; }).join("") : '<div style="padding-top:8px">Nothing spent yet. Tap + to add your first entry.</div>';
+  h += '</div><div style="display:flex;gap:10px;margin:10px 16px"><button class="c" style="flex:1;margin:0;text-align:left;border:0" onclick="go(\'debts\')"><div class="m">Owed to me</div><b class="in">' + N(ow) + '</b></button><button class="c" style="flex:1;margin:0;text-align:left;border:0" onclick="go(\'debts\')"><div class="m">I owe</div><b class="out">' + N(io) + '</b></button></div>';
+  h += '<div class="c"><div class="m">Backup. Your data lives only on this phone, so back it up often.</div><div style="padding-top:8px"><button class="chip" onclick="exp()">Save backup</button><button class="chip" onclick="document.getElementById(\'rf\').click()">Restore backup</button><input id="rf" type="file" accept="application/json" style="display:none" onchange="imp(this)"></div></div>';
+  return h;
+}
+function exp() {
+  var a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(S)], {type:"application/json"}));
+  a.download = "money-backup-" + ymd(new Date()) + ".json";
+  a.click();
+}
+function imp(inp) {
+  var r = new FileReader();
+  r.onload = function () {
+    try {
+      var d = JSON.parse(r.result);
+      if (!d.entries || !d.accounts) throw 0;
+      if (!confirm("Replace everything on this phone with this backup?")) return;
+      S = d; save(); render();
+    } catch (e) { alert("That file could not be read."); }
+  };
+  if (inp.files[0]) r.readAsText(inp.files[0]);
+}
+
+// ---------- Browse (months, items, calendar, day pop-up) ----------
+function curOpen() { return om === undefined ? (by == cy ? cy + "-" + (new Date().getMonth() + 1) : null) : om; }
+function togM(k) { om = (curOpen() == k) ? null : k; oi = null; pd = 0; render(); }
+function togI(v) { oi = (oi == v) ? null : v; pd = 0; render(); }
+function browse() {
+  var yrs = {}; yrs[cy] = 1;
+  S.entries.forEach(function (e) { if (e.type == "expense") yrs[new Date(e.ts).getFullYear()] = 1; });
+  var ys = Object.keys(yrs).sort().reverse();
+  var months = {};
+  function slot(k, m) { return months[k] = months[k] || {m:m, tot:0, items:{}}; }
+  S.entries.forEach(function (e) {
+    var d = new Date(e.ts);
+    if (e.type != "expense" || d.getFullYear() != by) return;
+    var o = slot(by + "-" + (d.getMonth() + 1), d.getMonth());
+    o.tot += e.amount;
+    var i = o.items[e.item] = o.items[e.item] || {sum:0, last:0};
+    i.sum += e.amount; if (e.ts > i.last) i.last = e.ts;
+  });
+  if (by == cy) slot(cy + "-" + (new Date().getMonth() + 1), new Date().getMonth());
+  var h = '<div class="h r"><div><div>Browse</div><div class="big">Months</div></div><select style="width:auto;margin:0" aria-label="Year" onchange="by=+this.value;om=(by==cy?undefined:null);oi=null;pd=0;render()">' +
+    ys.map(function (y) { return '<option' + (y == by ? ' selected' : '') + '>' + y + '</option>'; }).join("") + '</select></div>';
+  var open = curOpen();
+  Object.keys(months).sort(function (a, b) { return months[b].m - months[a].m; }).forEach(function (k) {
+    var o = months[k], isOpen = open == k;
+    h += '<div class="c"><button class="r line" style="border:0" onclick="togM(\'' + k + '\')"><b>' + MON[o.m] + '</b><b>' + N(o.tot) + (isOpen ? ' -' : ' +') + '</b></button>';
+    if (isOpen) {
+      var names = Object.keys(o.items).sort(function (a, b) { return o.items[b].last - o.items[a].last; });
+      if (!names.length) h += '<div class="m">Nothing spent yet this month.</div>';
+      else h += '<div class="m">Latest added to first. One item opens at a time.</div>';
+      names.forEach(function (n) {
+        var it = o.items[n], on = oi == n;
+        h += '<button class="r line" data-v="' + esc(n) + '" onclick="togI(this.dataset.v)"><span>' + (on ? '<b>' : '') + esc(n) + (on ? '</b>' : '') + ' <span class="m">last ' + dl(it.last) + '</span></span><b>' + N(it.sum) + (on ? ' -' : ' +') + '</b></button>';
+        if (on) h += cal(by, o.m, n);
+      });
+    }
+    h += '</div>';
+  });
+  return h;
+}
+function cal(y, m, item) {
+  var sum = {};
+  var L = S.entries.filter(function (e) {
+    var d = new Date(e.ts);
+    return e.type == "expense" && e.item == item && d.getFullYear() == y && d.getMonth() == m;
+  });
+  L.forEach(function (e) { var d = new Date(e.ts).getDate(); sum[d] = (sum[d] || 0) + e.amount; });
+  var h = '<div class="cal">' + "SMTWTFS".split("").map(function (x) { return '<span class="m">' + x + '</span>'; }).join("");
+  for (var i = 0; i < new Date(y, m, 1).getDay(); i++) h += '<i></i>';
+  for (var d = 1; d <= new Date(y, m + 1, 0).getDate(); d++) {
+    h += sum[d] ? '<button class="d has" onclick="pd=' + d + ';render()">' + d + '<b>' + sum[d].toLocaleString("en-US") + '</b></button>' : '<div class="d">' + d + '</div>';
+  }
+  h += '</div>';
+  if (pd && sum[pd]) {
+    var day = L.filter(function (e) { return new Date(e.ts).getDate() == pd; }).sort(function (a, b) { return a.ts - b.ts; });
+    h += '<div class="ov" onclick="pd=0;render()"><div class="pop" role="dialog" aria-label="Times" onclick="event.stopPropagation()">' +
+      '<div class="r"><b>' + pd + ' ' + MON[m] + ', ' + esc(item) + '</b><button style="background:none;border:0;min-width:44px;min-height:44px;font-size:20px" aria-label="Close" onclick="pd=0;render()">X</button></div>' +
+      '<div class="sc">' + day.map(function (e) { return '<div class="r row"><span>' + (e.known === false ? 'Time not known' : tm(e.ts)) + '</span><b>' + N(e.amount) + '</b></div>'; }).join("") + '</div>' +
+      '<div class="r" style="padding-top:8px"><b>Total</b><b>' + N(sum[pd]) + '</b></div></div></div>';
+  }
+  return h;
+}
+
+// ---------- Debts ----------
+function togP(n) { op = (op == n) ? null : n; render(); }
+function pay(n) { var p = people()[n]; resetForm(); addType = "debt"; f.person = n; f.kind = p.net > 0 ? "paidme" : "ipaid"; view = "add"; render(); window.scrollTo(0, 0); }
+function personBlock(n, p) {
+  var o = op == n, h = '<button class="r line" data-v="' + esc(n) + '" onclick="togP(this.dataset.v)"><span>' + esc(n) + '</span><b>' + N(Math.abs(p.net)) + (o ? ' -' : ' +') + '</b></button>';
+  if (o) {
+    h += '<div style="padding:4px 0">' + p.rows.slice().sort(function (a, b) { return b.ts - a.ts; }).map(function (e) {
+      return '<div class="r row"><span>' + KINDS[e.kind] + ', ' + dl(e.ts) + (e.desc ? '<br><span class="m">' + esc(e.desc) + '</span>' : '') + '</span><span>' + N(e.amount) + '</span></div>';
+    }).join("") + '<div class="r" style="padding:9px 0"><b>Remaining</b><b>' + N(Math.abs(p.net)) + '</b></div>' +
+      '<button class="chip sel" data-v="' + esc(n) + '" onclick="pay(this.dataset.v)">Record a payment</button></div>';
+  }
+  return h;
+}
+function debtsv() {
+  var P = people(), a = "", b = "", ta = 0, tb = 0;
+  Object.keys(P).forEach(function (n) {
+    var p = P[n];
+    if (p.net > 0) { a += personBlock(n, p); ta += p.net; }
+    if (p.net < 0) { b += personBlock(n, p); tb -= p.net; }
+  });
+  return '<div class="h"><b style="font-size:18px">Debts</b></div>' +
+    '<div class="c"><div class="r"><b>Owed to me</b><b class="in">' + N(ta) + '</b></div>' + (a || '<div class="m">Nobody owes you.</div>') + '</div>' +
+    '<div class="c"><div class="r"><b>I owe</b><b class="out">' + N(tb) + '</b></div>' + (b || '<div class="m">You owe nobody.</div>') + '</div>';
+}
+
+// ---------- Add ----------
+function togPast() { f.past = !f.past; if (f.past && !f.date) f.date = ymd(new Date(Date.now() - 864e5)); render(); }
+function newItem() {
+  var v = document.getElementById("ni").value.trim();
+  if (!v) return;
+  if (S.items.indexOf(v) < 0) S.items.push(v);
+  f.item = v; save(); render();
+}
+function addv() {
+  var t = addType, ids = two(S.accounts.map(function (a) { return a.id; }));
+  var h = '<div class="h"><b style="font-size:18px">Add</b></div>' + seg([["expense","Expense"],["income","Income"],["transfer","Transfer"],["debt","Debt"]], t, "setT");
+  h += '<div class="c"><label for="amt" class="m">Amount (₦)</label><input id="amt" inputmode="numeric" placeholder="0" value="' + esc(f.amount) + '" oninput="f.amount=this.value">';
+  if (t == "transfer") h += lbl("From") + chips(ids, f.account, "account") + lbl("To") + chips(ids, f.to, "to");
+  else h += lbl(t == "income" ? "Into account" : "Account") + chips(ids, f.account, "account");
+  if (t == "expense") {
+    h += lbl("Item") + chips(two(S.items), f.item, "item") +
+      '<div class="r" style="margin-top:6px"><input id="ni" placeholder="New item name" aria-label="New item name" style="margin:0"><button class="chip" style="margin:0;white-space:nowrap" onclick="newItem()">Add item</button></div>';
+  }
+  if (t == "debt") {
+    h += lbl("What happened") + chips(Object.keys(KINDS).map(function (k) { return [k, KINDS[k]]; }), f.kind, "kind") +
+      '<label for="who" class="m">Who</label><input id="who" list="ppl" value="' + esc(f.person) + '" oninput="f.person=this.value"><datalist id="ppl">' +
+      Object.keys(people()).map(function (n) { return '<option value="' + esc(n) + '">'; }).join("") + '</datalist>';
+  }
+  h += '<label for="dsc" class="m">' + (t == "debt" ? "Description (what was it for)" : "Note (optional)") + '</label><input id="dsc" value="' + esc(f.desc) + '" oninput="f.desc=this.value">';
+  h += f.past
+    ? '<div class="m">Date</div><input type="date" value="' + esc(f.date) + '" onchange="f.date=this.value"><div class="m">Time (leave empty if you are not sure)</div><input type="time" value="' + esc(f.time) + '" onchange="f.time=this.value">'
+    : '<div class="m">Time: now. The exact time is saved.</div>';
+  h += '<button class="chip" onclick="togPast()">' + (f.past ? 'Use the current time' : 'Past entry') + '</button></div>';
+  return h + '<div style="padding:0 16px"><button class="go" onclick="saveE()">Save</button></div>';
+}
+function saveE() {
+  var a = Math.round(parseFloat(String(f.amount).replace(/,/g, "")));
+  if (!(a > 0)) { alert("Enter an amount."); return; }
+  var ts = Date.now(), known = true;
+  if (f.past) {
+    if (!f.date) { alert("Pick the date."); return; }
+    var p = f.date.split("-"), q = f.time ? f.time.split(":") : [12, 0];
+    known = !!f.time; ts = new Date(+p[0], p[1] - 1, +p[2], +q[0], +q[1]).getTime();
+  }
+  var e = {id:ts + "-" + Math.random().toString(36).slice(2, 6), type:addType, amount:a, account:f.account, ts:ts, known:known, desc:f.desc};
+  if (addType == "expense") { if (!f.item) { alert("Choose or add an item."); return; } e.item = f.item; }
+  if (addType == "transfer") { if (f.to == f.account) { alert("Choose two different places."); return; } e.to = f.to; }
+  if (addType == "debt") { if (!f.person.trim()) { alert("Enter a name."); return; } e.kind = f.kind; e.person = f.person.trim(); }
+  S.entries.push(e); save();
+  var back = addType == "debt" ? "debts" : "home";
+  resetForm(); view = back; render(); window.scrollTo(0, 0);
+}
+
+// ---------- Screen ----------
+function nav() {
+  function b(v, l) { return '<button class="' + (view == v ? 'on' : '') + '" onclick="go(\'' + v + '\')">' + l + '</button>'; }
+  return '<nav>' + b("home", "Home") + b("browse", "Browse") + '<button class="fab' + (view == "add" ? ' on' : '') + '" aria-label="Add" onclick="go(\'add\')">+</button>' + b("debts", "Debts") + '</nav>';
+}
+function render() {
+  var body = !S.setup ? setup() : view == "home" ? home() : view == "browse" ? browse() : view == "add" ? addv() : debtsv();
+  document.getElementById("app").innerHTML = body + (S.setup ? nav() : "");
+}
+load(); resetForm(); render();
+</script>
+</body>
+</html>
